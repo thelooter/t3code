@@ -8261,7 +8261,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8270,7 +8274,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8986,8 +8994,68 @@
   "636ff2633ab8e813": "Use bundled frontend",
   "e1ee7933d7e81c9e": "Error report",
   "dc51ec5b41e61ba0": "Home",
-  "a1c2e064ead9e88d": "Couldn’t start a new thread",
-  "c9f0735ef91f895b": "The project is still available. Try opening the draft again.",
+  "7510b8a8a09a94e1": "Study",
+  "b3dc390d839a1f4c": "Moving",
+  "80eea8bf570080ab": "Review",
+  "96f1c36e2b3245d2": "all forges",
+  "5720fd857946550a": "Home sources",
+  "e705579d5df04e78": "Frontier address",
+  "bc6184ae91a000df": "thb-dashboard address",
+  "468140c6bbc600a6": "thb-dashboard API token",
+  "5664b0e2d4dc8bd4": "Home",
+  "96e533d1e8319bf6": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " working"
+  ],
+  "2a8af4c2abd61a35": "Add your thb-dashboard token under Sources to see classes and deadlines.",
+  "a51df070b77d16e0": "Nothing needs you.",
+  "db3b5f85fc52a665": "Good morning",
+  "0ae9be26ad98b2a4": "Good afternoon",
+  "933fbd17f283a401": "Good evening",
+  "b1670e914c5d1002": "Up late",
+  "ad5d0ff0c5b4309a": "Nothing needs you right now.",
+  "72b77ae4f2dc0afe": "One thing needs you.",
+  "80fff967dff97f00": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " things need you."
+  ],
+  "78098503f506cbb6": [
+    "Next up: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " left."
+  ],
+  "244624cba246c2a6": [
+    "Next class ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "1b5a212be2a4107b": "Earlier today",
+  "05577a4c32ba0980": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " done"
+  ],
+  "22302c4e2303df15": "Tomorrow",
+  "bc0341bdfae84c36": "all day",
   "b3036052b23a9f21": "Could not open the link",
   "967eb96bfc72256f": ["Reconnect ", ["label"], " to set up its providers."],
   "e005ab50ede7a5e6": "Connect an environment to set up its providers.",
@@ -13403,7 +13471,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15076,7 +15154,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15108,10 +15193,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15799,7 +15898,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -22319,6 +22427,67 @@
   "b64bad46b0393fcc": "read the run",
   "8779da9f65deb1b4": "filter",
   "115c69de3202f664": "Open",
+  "25bcc20c72403783": "Set the Frontier address under Sources.",
+  "8f5b69db589cbd75": "No reviews due",
+  "4c2caa1057c857b2": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " reviews due"
+  ],
+  "b7b3809de3f74168": "Open Frontier",
+  "b92e3c59d89f6170": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " due"
+  ],
+  "95467d7e3eb35694": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " next"
+  ],
+  "509bebba20471869": "draft",
+  "aa30e94866d3ba03": [
+    "Loading ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "…"
+  ],
+  "3da30fae10931af8": [
+    "THB: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " failing"
+  ],
+  "cb2d2164c2e54a51": [
+    "THB synced ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ago"
+  ],
+  "bc9419dbf504b966": "Sources",
+  "aadcc19d248343cd": "Stored on this device only. Use a read-only API token.",
   "a7cada74ffde72c4": [
     [
       "count",
@@ -23372,8 +23541,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "215ec8bfe5df602c": "Still inserting skill instructions into this message.",

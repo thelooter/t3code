@@ -1,0 +1,724 @@
+// Home: a briefing for the day. Left, a timeline of classes, deadlines and loans (thb-dashboard)
+// for the next week; right, what needs you, the Frontier review queue, open merge and pull
+// requests on every forge, and agents at work.
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { PullRequestListInput } from "@t3tools/contracts";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
+import { ChevronRightIcon, ExternalLinkIcon, SettingsIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { isElectron } from "../../env";
+import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { cn } from "../../lib/utils";
+import { getSourceControlPresentationForKind } from "../../sourceControlPresentation";
+import { useProjects, useVisibleThreadShells } from "../../state/entities";
+import { useConnectedEnvironmentIds } from "../../state/environments";
+import { usePullRequestList } from "../../state/pullRequests";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { pullRequestChecksStatePresentation } from "../pullRequest/pullRequestPresentation";
+import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
+import {
+  resolveThreadStatusPill,
+  resolveWorkingStartedAt,
+  type ThreadStatusPill,
+} from "../Sidebar.logic";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { ScrollArea } from "../ui/scroll-area";
+import { SidebarInset } from "../ui/sidebar";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { type HomeSources, type Loaded, useFrontier, useHomeSources, useThb } from "./homeSources";
+import {
+  buildTimeline,
+  countdown,
+  greetingPart,
+  thbEvents,
+  type TimelineEvent,
+  type TimelineKind,
+  weekKinds,
+} from "./homeTimeline.logic";
+
+const HORIZON_DAYS = 7;
+const REVIEW_LIMIT = 30;
+
+const KIND_STYLE: Record<TimelineKind, { letter: string; className: string; dot: string }> = {
+  lecture: { letter: "L", className: "bg-info/15 text-info-foreground", dot: "bg-info" },
+  deadline: { letter: "D", className: "bg-warning/15 text-warning-foreground", dot: "bg-warning" },
+  exam: {
+    letter: "E",
+    className: "bg-destructive/15 text-destructive-foreground",
+    dot: "bg-destructive",
+  },
+  library: { letter: "B", className: "bg-primary/15 text-primary", dot: "bg-primary" },
+};
+
+// The same msg() keys resolveThreadStatusPill returns, so the match holds in every language.
+const NEEDS_YOU = new Set<string>([
+  msg("Pending Approval"),
+  msg("Needs you"),
+  msg("Awaiting Input"),
+  msg("Failed"),
+  msg("Plan Ready"),
+]);
+const MOVING = new Set<string>([msg("Working"), msg("Connecting")]);
+
+const glass =
+  "rounded-xl border border-border/80 bg-card/60 shadow-lg shadow-black/10 backdrop-blur-md";
+
+function useNow(intervalMs: number): Date {
+  const [now, setNow] = useState(() => new Date());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ticks the clock that moves the "now" line and countdowns
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+export function HomePage() {
+  const gt = useGT();
+  const now = useNow(30_000);
+  const [sources, setSources] = useHomeSources();
+  const thb = useThb(sources);
+  const frontier = useFrontier(sources);
+
+  const threads = useVisibleThreadShells();
+  const m = useMessages();
+  const withStatus = threads
+    .filter((t) => t.archivedAt === null)
+    .map((thread) => ({ thread, pill: resolveThreadStatusPill({ thread }) }));
+  const needsYou = withStatus.filter(
+    (t): t is { thread: EnvironmentThreadShell; pill: ThreadStatusPill } =>
+      t.pill !== null && NEEDS_YOU.has(t.pill.label),
+  );
+  const moving = withStatus.filter((t) => t.pill !== null && MOVING.has(t.pill.label));
+
+  const events = thb.status === "ready" ? thbEvents(thb.data) : [];
+  const timeline = buildTimeline(events, now, HORIZON_DAYS);
+  const next = timeline.days.flatMap((d) => d.events).find((e) => e.kind !== "lecture");
+  const nextClass = timeline.days.flatMap((d) => d.events).find((e) => e.kind === "lecture");
+
+  return (
+    <SidebarInset
+      {...workspaceAreaProps("home", 1, gt({ context: "the home screen" })`Home`)}
+      role="main"
+      className="relative h-dvh min-h-0 overflow-hidden overscroll-y-none"
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(700px 320px at 78% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 70%), radial-gradient(600px 320px at 20% 100%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 70%)",
+        }}
+      />
+      <WorkspacePageHeader electron={isElectron} className="relative">
+        <span className="text-sm font-medium">
+          <T context="the home screen">Home</T>
+        </span>
+        <span className="flex-1" />
+        <SyncChip thb={thb} now={now} />
+        {moving.length > 0 ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-success" />
+            <T>
+              <Var>{moving.length}</Var> working
+            </T>
+          </span>
+        ) : null}
+        <SourcesButton sources={sources} onChange={setSources} />
+      </WorkspacePageHeader>
+      <ScrollArea className="relative min-h-0 flex-1">
+        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-8 py-6 lg:flex-row">
+          <section
+            className="w-full shrink-0 lg:w-104"
+            style={{
+              ["--home-timeline-row" as string]: "3.25rem 1.125rem 1fr auto",
+              ["--home-timeline-now" as string]: "3.25rem 1fr",
+            }}
+          >
+            <Greeting now={now} />
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              <Summary needs={needsYou.length} next={next} nextClass={nextClass} now={now} />
+            </p>
+            {thb.status === "ready" ? (
+              <>
+                <WeekStrip events={events} now={now} />
+                <EarlierToday events={timeline.earlier} />
+                <NowLine now={now} />
+                {timeline.days.map((day) => (
+                  <div key={day.key}>
+                    {day.offset > 0 ? <DayHeading date={day.date} offset={day.offset} /> : null}
+                    {day.events.map((event) => (
+                      <TimelineRow key={event.id} event={event} now={now} />
+                    ))}
+                  </div>
+                ))}
+              </>
+            ) : (
+              <SourceState
+                state={thb}
+                name="thb-dashboard"
+                off={
+                  <T>Add your thb-dashboard token under Sources to see classes and deadlines.</T>
+                }
+              />
+            )}
+          </section>
+
+          <section className="min-w-0 flex-1">
+            <ColumnHeading label={gt`Needs you`} count={needsYou.length} />
+            {needsYou.length === 0 ? (
+              <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+                <span className="size-1.5 rounded-full bg-success" />
+                <T>Nothing needs you.</T>
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {needsYou.map(({ thread, pill }) => (
+                  <ThreadCard
+                    key={`${thread.environmentId}:${thread.id}`}
+                    thread={thread}
+                    pill={pill}
+                    label={m(pill.label)}
+                    now={now}
+                  />
+                ))}
+              </div>
+            )}
+
+            <ColumnHeading label={gt`Study`} aside="Frontier" />
+            <StudyCard frontier={frontier} sources={sources} />
+
+            <ReviewList />
+
+            {moving.length > 0 ? (
+              <>
+                <ColumnHeading label={gt`Moving`} count={moving.length} />
+                <div className={cn(glass, "p-0.5")}>
+                  {moving.map(({ thread }) => (
+                    <MovingRow
+                      key={`${thread.environmentId}:${thread.id}`}
+                      thread={thread}
+                      now={now}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </section>
+        </div>
+      </ScrollArea>
+    </SidebarInset>
+  );
+}
+
+function Greeting({ now }: { now: Date }) {
+  const locale = useLocale();
+  const part = greetingPart(now);
+  const date = now.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "short" });
+  return (
+    <h1 className="text-3xl font-light leading-tight tracking-tight">
+      {part === "morning" ? (
+        <T>Good morning</T>
+      ) : part === "afternoon" ? (
+        <T>Good afternoon</T>
+      ) : part === "evening" ? (
+        <T>Good evening</T>
+      ) : (
+        <T>Up late</T>
+      )}
+      <br />
+      <span className="text-muted-foreground">{date}</span>
+    </h1>
+  );
+}
+
+function Summary({
+  needs,
+  next,
+  nextClass,
+  now,
+}: {
+  needs: number;
+  next: TimelineEvent | undefined;
+  nextClass: TimelineEvent | undefined;
+  now: Date;
+}) {
+  const locale = useLocale();
+  const when = (e: TimelineEvent) =>
+    e.at.toLocaleString(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  return (
+    <>
+      {needs === 0 ? (
+        <T>Nothing needs you right now.</T>
+      ) : needs === 1 ? (
+        <T>One thing needs you.</T>
+      ) : (
+        <T>
+          <Var>{needs}</Var> things need you.
+        </T>
+      )}{" "}
+      {next ? (
+        <T>
+          Next up: <Var>{next.title}</Var>, <Var>{countdown(next.at, now).label}</Var> left.
+        </T>
+      ) : null}{" "}
+      {nextClass ? (
+        <T>
+          Next class <Var>{when(nextClass)}</Var>.
+        </T>
+      ) : null}
+    </>
+  );
+}
+
+function WeekStrip({ events, now }: { events: ReadonlyArray<TimelineEvent>; now: Date }) {
+  const locale = useLocale();
+  return (
+    <div className="mt-4 grid grid-cols-7 gap-1">
+      {weekKinds(events, now, 7).map(({ date, kinds }, i) => (
+        <div
+          key={date.toISOString()}
+          className={cn(
+            "relative h-9 rounded-md border px-1.5 pt-1 text-3xs leading-none",
+            i === 0 ? "border-primary text-foreground" : "border-border text-muted-foreground",
+          )}
+        >
+          {date.toLocaleDateString(locale, { weekday: "short", day: "numeric" })}
+          <span className="absolute bottom-1.5 left-1.5 flex gap-0.5">
+            {kinds.map((k) => (
+              <span key={k} className={cn("size-1.5 rounded-full", KIND_STYLE[k].dot)} />
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EarlierToday({ events }: { events: ReadonlyArray<TimelineEvent> }) {
+  const [open, setOpen] = useState(false);
+  if (events.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-foreground/5"
+      >
+        <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+        <T>Earlier today</T>
+        <span className="flex-1" />
+        <T>
+          <Var>{events.length}</Var> done
+        </T>
+      </button>
+      {open ? (
+        <div className="opacity-60">
+          {events.map((e) => (
+            <TimelineRow key={e.id} event={e} now={null} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function NowLine({ now }: { now: Date }) {
+  const locale = useLocale();
+  return (
+    <div className="my-2 grid grid-cols-(--home-timeline-now) items-center gap-1.5 px-2">
+      <span className="text-right font-mono text-2xs text-primary">
+        {now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+      </span>
+      <span className="relative h-px bg-gradient-to-r from-primary to-transparent">
+        <span className="absolute -left-1 -top-1 size-2 rounded-full bg-primary" />
+      </span>
+    </div>
+  );
+}
+
+function DayHeading({ date, offset }: { date: Date; offset: number }) {
+  const locale = useLocale();
+  const weekday = date.toLocaleDateString(locale, { weekday: "long" });
+  const day = date.toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return (
+    <div className="mt-4 mb-1 flex items-baseline gap-2 px-2">
+      <span className="text-sm font-medium">{offset === 1 ? <T>Tomorrow</T> : weekday}</span>
+      <span className="text-xs text-muted-foreground">{day}</span>
+    </div>
+  );
+}
+
+function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null }) {
+  const locale = useLocale();
+  const style = KIND_STYLE[event.kind];
+  const left = now ? countdown(event.at, now) : null;
+  const time = event.allDay
+    ? null
+    : event.at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="group grid grid-cols-(--home-timeline-row) items-center gap-1.5 rounded-lg px-2 py-1.5 hover:bg-foreground/5">
+      <span className="text-right font-mono text-2xs text-muted-foreground">
+        {time ?? <T>all day</T>}
+      </span>
+      <span
+        className={cn(
+          "grid size-4.5 place-items-center rounded-sm text-3xs font-semibold",
+          style.className,
+        )}
+      >
+        {style.letter}
+      </span>
+      <span className="min-w-0 truncate text-sm">
+        {event.title}
+        {event.detail ? (
+          <span className="text-xs text-muted-foreground"> · {event.detail}</span>
+        ) : null}
+      </span>
+      <span className="flex items-center gap-1">
+        {event.href ? (
+          <a
+            href={event.href}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="hidden rounded-md border border-border px-1.5 py-0.5 text-2xs text-muted-foreground group-hover:inline-flex hover:text-foreground"
+          >
+            <T>Open</T> <ExternalLinkIcon className="ml-1 size-3" />
+          </a>
+        ) : null}
+        {left ? (
+          <span
+            className={cn(
+              "whitespace-nowrap rounded-full border px-1.5 py-px text-3xs",
+              left.hot
+                ? "border-warning/60 text-warning-foreground"
+                : "border-border text-muted-foreground",
+            )}
+          >
+            {left.label}
+          </span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function ColumnHeading({ label, count, aside }: { label: string; count?: number; aside?: string }) {
+  return (
+    <div className="mb-2 mt-6 flex justify-between px-0.5 text-2xs uppercase tracking-wider text-muted-foreground first:mt-1">
+      <span>
+        {label}
+        {count !== undefined ? ` · ${count}` : ""}
+      </span>
+      {aside ? <span>{aside}</span> : null}
+    </div>
+  );
+}
+
+function useProjectTitle(thread: EnvironmentThreadShell): string | null {
+  const projects = useProjects();
+  return (
+    projects.find((p) => p.environmentId === thread.environmentId && p.id === thread.projectId)
+      ?.title ?? null
+  );
+}
+
+function ago(iso: string | null, now: Date): string | null {
+  if (iso === null) return null;
+  const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 60_000));
+  return minutes < 60
+    ? `${minutes}m`
+    : minutes < 2880
+      ? `${Math.round(minutes / 60)}h`
+      : `${Math.round(minutes / 1440)}d`;
+}
+
+function ThreadCard({
+  thread,
+  pill,
+  label,
+  now,
+}: {
+  thread: EnvironmentThreadShell;
+  pill: ThreadStatusPill;
+  label: string;
+  now: Date;
+}) {
+  const project = useProjectTitle(thread);
+  const params = buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id));
+  return (
+    <div className={cn(glass, "px-4 py-3")}>
+      <div className="flex items-center gap-2">
+        <span className={cn("size-2 shrink-0 rounded-full", pill.dotClass)} />
+        <span className="min-w-0 truncate text-sm font-medium">{thread.title}</span>
+        <span className="flex-1" />
+        <span className={cn("text-xs", pill.colorClass)}>{label}</span>
+        <span className="text-xs text-muted-foreground">
+          {ago(thread.pendingUserInputAt ?? thread.updatedAt, now)}
+        </span>
+      </div>
+      {project ? <div className="mt-1 text-xs text-muted-foreground">{project}</div> : null}
+      <div className="mt-2.5 flex gap-1.5">
+        <Button size="xs" render={<Link to="/$environmentId/$threadId" params={params} />}>
+          <T>Open thread</T>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function MovingRow({ thread, now }: { thread: EnvironmentThreadShell; now: Date }) {
+  const project = useProjectTitle(thread);
+  const params = buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id));
+  return (
+    <Link
+      to="/$environmentId/$threadId"
+      params={params}
+      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
+    >
+      <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-info" />
+      <span className="min-w-0 truncate">{thread.title}</span>
+      {project ? <span className="truncate text-xs text-muted-foreground">{project}</span> : null}
+      <span className="flex-1" />
+      <span className="text-xs text-muted-foreground">
+        {ago(resolveWorkingStartedAt(thread), now)}
+      </span>
+    </Link>
+  );
+}
+
+function StudyCard({
+  frontier,
+  sources,
+}: {
+  frontier: Loaded<ReadonlyArray<{ id: string; name: string; due: number; next: number }>>;
+  sources: HomeSources;
+}) {
+  if (frontier.status !== "ready") {
+    return (
+      <SourceState
+        state={frontier}
+        name="Frontier"
+        off={<T>Set the Frontier address under Sources.</T>}
+      />
+    );
+  }
+  const due = frontier.data.reduce((n, s) => n + s.due, 0);
+  const subjects = frontier.data.filter((s) => s.due > 0 || s.next > 0);
+  return (
+    <div className={cn(glass, "px-4 py-3")}>
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-medium">
+          {due === 0 ? (
+            <T>No reviews due</T>
+          ) : (
+            <T>
+              <Var>{due}</Var> reviews due
+            </T>
+          )}
+        </span>
+        <span className="flex-1" />
+        <Button
+          size="xs"
+          render={<a href={sources.frontierUrl} target="_blank" rel="noreferrer noopener" />}
+        >
+          <T>Open Frontier</T>
+        </Button>
+      </div>
+      {subjects.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {subjects.map((s) => (
+            <span
+              key={s.id}
+              className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground"
+            >
+              {s.due > 0 ? (
+                <T>
+                  <Var>{s.name}</Var> · <Var>{s.due}</Var> due
+                </T>
+              ) : (
+                <T>
+                  <Var>{s.name}</Var> · <Var>{s.next}</Var> next
+                </T>
+              )}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ReviewList() {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const environmentIds = useConnectedEnvironmentIds();
+  const input: PullRequestListInput = { state: "open", limit: REVIEW_LIMIT };
+  const list = usePullRequestList(
+    environmentIds.map((environmentId) => ({ environmentId, input })),
+  );
+  const entries = (list.data?.entries ?? []).toSorted((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+  if (entries.length === 0 && !list.isPending) return null;
+  return (
+    <>
+      <ColumnHeading label={gt`Review`} count={entries.length} aside={gt`all forges`} />
+      <div className={cn(glass, "p-0.5")}>
+        {list.isPending && entries.length === 0 ? (
+          <div className="px-3 py-2 text-xs text-muted-foreground">
+            <T>Loading…</T>
+          </div>
+        ) : null}
+        {entries.map((entry) => {
+          const { Icon } = getSourceControlPresentationForKind(entry.provider);
+          const checks = entry.checksState
+            ? pullRequestChecksStatePresentation(entry.checksState)
+            : null;
+          return (
+            <button
+              key={entry.url}
+              type="button"
+              onClick={() =>
+                void navigate({
+                  to: "/pull-requests",
+                  search: { ...readPullRequestListPreferences(), selectedUrl: entry.url },
+                })
+              }
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
+            >
+              <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="font-mono text-xs text-muted-foreground">
+                {entry.provider === "gitlab" ? "!" : "#"}
+                {entry.number}
+              </span>
+              <span className="min-w-0 truncate">{entry.title}</span>
+              <span className="truncate text-xs text-muted-foreground">{entry.projectTitle}</span>
+              <span className="flex-1" />
+              {entry.isDraft ? (
+                <span className="rounded-full border border-border px-1.5 text-2xs text-muted-foreground">
+                  <T>draft</T>
+                </span>
+              ) : null}
+              {checks ? (
+                <span
+                  className={cn("inline-flex items-center gap-1 text-2xs", checks.toneClassName)}
+                >
+                  <checks.Icon className="size-3" />
+                  {checks.label}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function SourceState<A>({ state, name, off }: { state: Loaded<A>; name: string; off: ReactNode }) {
+  return (
+    <div className={cn(glass, "mt-4 px-4 py-3 text-sm text-muted-foreground")}>
+      {state.status === "off" ? (
+        off
+      ) : state.status === "loading" ? (
+        <T>
+          Loading <Var>{name}</Var>…
+        </T>
+      ) : state.status === "error" ? (
+        <T>
+          <Var>{name}</Var>: <Var>{state.message}</Var>
+        </T>
+      ) : null}
+    </div>
+  );
+}
+
+function SyncChip({
+  thb,
+  now,
+}: {
+  thb: Loaded<{
+    sync: ReadonlyArray<{ label: string; last_success: string | null; error: string | null }>;
+  }>;
+  now: Date;
+}) {
+  if (thb.status !== "ready") return null;
+  const failing = thb.data.sync.filter((s) => s.error !== null);
+  const newest = thb.data.sync
+    .map((s) => s.last_success)
+    .filter((s): s is string => s !== null)
+    .toSorted()
+    .at(-1);
+  return (
+    <span
+      className={cn(
+        "rounded-full border px-2 py-0.5 text-xs",
+        failing.length > 0
+          ? "border-warning/50 text-warning-foreground"
+          : "border-border text-muted-foreground",
+      )}
+    >
+      {failing.length > 0 ? (
+        <T>
+          THB: <Var>{failing.map((s) => s.label).join(", ")}</Var> failing
+        </T>
+      ) : (
+        <T>
+          THB synced <Var>{ago(newest ?? null, now)}</Var> ago
+        </T>
+      )}
+    </span>
+  );
+}
+
+function SourcesButton({
+  sources,
+  onChange,
+}: {
+  sources: HomeSources;
+  onChange: (value: HomeSources) => void;
+}) {
+  const gt = useGT();
+  const field = (key: keyof HomeSources, label: string, type = "text") => (
+    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      {label}
+      <Input
+        type={type}
+        size="sm"
+        defaultValue={sources[key]}
+        onBlur={(e) => {
+          if (e.currentTarget.value !== sources[key])
+            onChange({ ...sources, [key]: e.currentTarget.value });
+        }}
+      />
+    </label>
+  );
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button size="icon-sm" variant="ghost-muted" aria-label={gt`Home sources`} />}
+      >
+        <SettingsIcon />
+      </PopoverTrigger>
+      <PopoverPopup side="bottom" align="end" className="w-80">
+        <div className="flex flex-col gap-3">
+          <div className="text-sm font-medium">
+            <T>Sources</T>
+          </div>
+          {field("frontierUrl", gt`Frontier address`)}
+          {field("thbUrl", gt`thb-dashboard address`)}
+          {field("thbToken", gt`thb-dashboard API token`, "password")}
+          <p className="text-xs text-muted-foreground">
+            <T>Stored on this device only. Use a read-only API token.</T>
+          </p>
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}

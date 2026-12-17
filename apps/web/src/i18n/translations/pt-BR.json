@@ -8432,7 +8432,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitação de alteração",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8441,7 +8445,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitações de alteração",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -9169,8 +9177,68 @@
   "636ff2633ab8e813": "Usar o frontend incluído",
   "e1ee7933d7e81c9e": "Relatório de erro",
   "dc51ec5b41e61ba0": "Início",
-  "a1c2e064ead9e88d": "Não foi possível iniciar uma nova thread",
-  "c9f0735ef91f895b": "O projeto continua disponível. Tente abrir o rascunho novamente.",
+  "7510b8a8a09a94e1": "Study",
+  "b3dc390d839a1f4c": "Moving",
+  "80eea8bf570080ab": "Review",
+  "96f1c36e2b3245d2": "all forges",
+  "5720fd857946550a": "Home sources",
+  "e705579d5df04e78": "Frontier address",
+  "bc6184ae91a000df": "thb-dashboard address",
+  "468140c6bbc600a6": "thb-dashboard API token",
+  "5664b0e2d4dc8bd4": "Home",
+  "96e533d1e8319bf6": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " working"
+  ],
+  "2a8af4c2abd61a35": "Add your thb-dashboard token under Sources to see classes and deadlines.",
+  "a51df070b77d16e0": "Nothing needs you.",
+  "db3b5f85fc52a665": "Good morning",
+  "0ae9be26ad98b2a4": "Good afternoon",
+  "933fbd17f283a401": "Good evening",
+  "b1670e914c5d1002": "Up late",
+  "ad5d0ff0c5b4309a": "Nothing needs you right now.",
+  "72b77ae4f2dc0afe": "One thing needs you.",
+  "80fff967dff97f00": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " things need you."
+  ],
+  "78098503f506cbb6": [
+    "Next up: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " left."
+  ],
+  "244624cba246c2a6": [
+    "Next class ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "1b5a212be2a4107b": "Earlier today",
+  "05577a4c32ba0980": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " done"
+  ],
+  "22302c4e2303df15": "Tomorrow",
+  "bc0341bdfae84c36": "all day",
   "b3036052b23a9f21": "Não foi possível abrir o link",
   "967eb96bfc72256f": ["Reconecte ", ["label"], " para configurar os provedores."],
   "e005ab50ede7a5e6": "Conecte um ambiente para configurar os provedores.",
@@ -13652,7 +13720,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quer mesclar em ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15304,7 +15382,14 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15337,10 +15422,24 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculado"],
+        "other": [["count"], " vinculados"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aberto"],
+        "other": [["count"], " abertos"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16030,7 +16129,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -22622,6 +22730,67 @@
   "b64bad46b0393fcc": "ler a execução",
   "8779da9f65deb1b4": "filtrar",
   "115c69de3202f664": "Abrir",
+  "25bcc20c72403783": "Set the Frontier address under Sources.",
+  "8f5b69db589cbd75": "No reviews due",
+  "4c2caa1057c857b2": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " reviews due"
+  ],
+  "b7b3809de3f74168": "Open Frontier",
+  "b92e3c59d89f6170": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " due"
+  ],
+  "95467d7e3eb35694": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " next"
+  ],
+  "509bebba20471869": "draft",
+  "aa30e94866d3ba03": [
+    "Loading ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "…"
+  ],
+  "3da30fae10931af8": [
+    "THB: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " failing"
+  ],
+  "cb2d2164c2e54a51": [
+    "THB synced ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ago"
+  ],
+  "bc9419dbf504b966": "Sources",
+  "aadcc19d248343cd": "Stored on this device only. Use a read-only API token.",
   "a7cada74ffde72c4": [
     [
       "count",
@@ -23685,8 +23854,21 @@
   "a0a40e4f3b7652dd": ["Entradas do ", ["label"]],
   "6bfbb7478e35f0f6": "dicionário",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "215ec8bfe5df602c": "Ainda inserindo as instruções da habilidade nesta mensagem.",
