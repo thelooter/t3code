@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import type { ThbClass, ThbDeadline, ThbLoan } from "./homeTimeline.logic";
+import type { FrontierSubject, ThbClass, ThbDeadline, ThbLoan } from "./homeTimeline.logic";
 
 const HomeSources = Schema.Struct({
   frontierUrl: Schema.String,
@@ -89,19 +89,14 @@ async function getJson<A>(url: string, signal: AbortSignal, token?: string): Pro
 
 const base = (url: string) => url.trim().replace(/\/+$/, "");
 
-export interface FrontierSubject {
-  readonly id: string;
-  readonly name: string;
-  readonly due: number;
-  readonly next: number;
-}
-
 interface FrontierQueue {
-  readonly due: ReadonlyArray<unknown>;
-  readonly next: ReadonlyArray<unknown>;
+  readonly date: string;
+  readonly due: ReadonlyArray<string>;
+  readonly next: ReadonlyArray<{ readonly kind: string }>;
+  readonly states: Readonly<Record<string, { readonly due?: boolean; readonly next?: string }>>;
 }
 
-async function loadFrontier(url: string, signal: AbortSignal) {
+async function loadFrontier(url: string, signal: AbortSignal): Promise<FrontierSubject[]> {
   const subjects = await getJson<Array<{ id: string; name: string }>>(
     `${url}/api/subjects`,
     signal,
@@ -112,7 +107,12 @@ async function loadFrontier(url: string, signal: AbortSignal) {
         `${url}/api/subjects/${encodeURIComponent(s.id)}/queue`,
         signal,
       );
-      return { id: s.id, name: s.name, due: q.due.length, next: q.next.length };
+      const tasks: Record<string, number> = {};
+      for (const t of q.next) tasks[t.kind] = (tasks[t.kind] ?? 0) + 1;
+      const upcoming = Object.values(q.states).flatMap((st) =>
+        !st.due && st.next !== undefined && st.next > q.date ? [st.next] : [],
+      );
+      return { id: s.id, name: s.name, due: q.due.length, tasks, upcoming };
     }),
   );
 }

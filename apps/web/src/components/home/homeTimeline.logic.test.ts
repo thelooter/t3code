@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildTimeline, countdown, thbEvents, weekKinds } from "./homeTimeline.logic";
+import {
+  buildTimeline,
+  countdown,
+  frontierEvents,
+  thbEvents,
+  weekKinds,
+} from "./homeTimeline.logic";
 
 const now = new Date(2026, 11, 17, 18, 14);
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m);
@@ -94,5 +100,27 @@ describe("countdown", () => {
     expect(countdown(at(17, 18, 40), now)).toEqual({ label: "26m", hot: true });
     expect(countdown(at(18, 23, 59), now)).toEqual({ label: "30h", hot: true });
     expect(countdown(at(21, 12), now)).toEqual({ label: "4d", hot: false });
+  });
+});
+
+describe("frontierEvents", () => {
+  it("puts today's queue on today and future reviews on their due day", () => {
+    const events = frontierEvents(
+      [
+        {
+          id: "math",
+          name: "Mathematics",
+          due: 2,
+          tasks: { review: 2, lesson: 1 },
+          upcoming: ["2026-12-19", "2026-12-19"],
+        },
+      ],
+      "http://127.0.0.1:4870/",
+      now,
+    );
+    expect(events.map((e) => [e.at.getDate(), e.detail, e.badge, e.href])).toEqual([
+      [17, "2 reviews · 1 lesson", "3", "http://127.0.0.1:4870/#/c/math/review"],
+      [19, "2 reviews", "2", "http://127.0.0.1:4870/#/c/math"],
+    ]);
   });
 });

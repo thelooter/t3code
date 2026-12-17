@@ -1,7 +1,7 @@
-// Merges classes, deadlines and library loans into the Home timeline: what already happened
+// Merges classes, deadlines, library loans and Frontier reviews into the Home timeline: what already happened
 // today, then upcoming days. Pure, so the day grouping and countdowns are testable.
 
-export type TimelineKind = "lecture" | "deadline" | "exam" | "library";
+export type TimelineKind = "lecture" | "deadline" | "exam" | "library" | "study";
 
 export interface TimelineEvent {
   readonly id: string;
@@ -12,6 +12,8 @@ export interface TimelineEvent {
   readonly title: string;
   readonly detail?: string;
   readonly href?: string;
+  /** Shown instead of the countdown, e.g. how many reviews a study block holds. */
+  readonly badge?: string;
 }
 
 export interface TimelineDay {
@@ -93,7 +95,7 @@ export function weekKinds(
   now: Date,
   days: number,
 ): ReadonlyArray<{ readonly date: Date; readonly kinds: ReadonlyArray<TimelineKind> }> {
-  const order: TimelineKind[] = ["exam", "deadline", "lecture", "library"];
+  const order: TimelineKind[] = ["exam", "deadline", "study", "lecture", "library"];
   return Array.from({ length: days }, (_, i) => {
     const date = new Date(startOfDay(now).getTime() + i * DAY_MS);
     const kinds = new Set(events.filter((e) => dayOffset(e.at, now) === i).map((e) => e.kind));
@@ -164,4 +166,62 @@ export function thbEvents(input: {
       title: l.title,
     })),
   ];
+}
+
+export interface FrontierSubject {
+  readonly id: string;
+  readonly name: string;
+  /** Reviews due today, overdue included. */
+  readonly due: number;
+  /** Today's queue by task kind: review, lesson, check. */
+  readonly tasks: Readonly<Record<string, number>>;
+  /** Dates (YYYY-MM-DD) on which a not-yet-due review falls due. */
+  readonly upcoming: ReadonlyArray<string>;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Today's queue per subject, then one block per subject and day a review falls due. */
+export function frontierEvents(
+  subjects: ReadonlyArray<FrontierSubject>,
+  frontierUrl: string,
+  now: Date,
+): TimelineEvent[] {
+  const link = (id: string, review: boolean) =>
+    new URL(`#/c/${encodeURIComponent(id)}${review ? "/review" : ""}`, frontierUrl).href;
+  return subjects.flatMap((s) => {
+    const today = Object.entries(s.tasks);
+    const total = today.reduce((n, [, c]) => n + c, 0);
+    const byDay = new Map<string, number>();
+    for (const d of s.upcoming) byDay.set(d, (byDay.get(d) ?? 0) + 1);
+    return [
+      ...(total > 0
+        ? [
+            {
+              id: `study:${s.id}:today`,
+              kind: "study" as const,
+              at: startOfDay(now),
+              allDay: true,
+              title: s.name,
+              detail: today.map(([kind, c]) => plural(c, kind)).join(" · "),
+              href: link(s.id, s.due > 0),
+              badge: String(total),
+            },
+          ]
+        : []),
+      ...[...byDay].map(([day, count]) => {
+        const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+        return {
+          id: `study:${s.id}:${day}`,
+          kind: "study" as const,
+          at: new Date(y, m - 1, d),
+          allDay: true,
+          title: s.name,
+          detail: plural(count, "review"),
+          href: link(s.id, false),
+          badge: String(count),
+        };
+      }),
+    ];
+  });
 }

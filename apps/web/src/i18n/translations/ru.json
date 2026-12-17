@@ -10034,6 +10034,7 @@
   "636ff2633ab8e813": "Использовать встроенный фронтенд",
   "e1ee7933d7e81c9e": "Отчёт об ошибке",
   "dc51ec5b41e61ba0": "Главная",
+  "67a3ce4fde4e03a4": "This week",
   "7510b8a8a09a94e1": "Study",
   "b3dc390d839a1f4c": "Moving",
   "1ff411535922d56a": "Classes",
@@ -10041,9 +10042,10 @@
   "7d67463cec9c250a": "Exams",
   "809387cca456d3c8": "Library",
   "723c64944bb41a9d": "Filter the timeline",
+  "bc3c2b3d189da373": "All mine",
+  "f8666e8d0ae79995": "To review",
   "80eea8bf570080ab": "Review",
-  "b2fa8fd6dd5dc686": "Which merge requests",
-  "a8ee0af4ac289ca8": "Filter by forge",
+  "de5a4b7a1c004206": "Filter merge requests",
   "5720fd857946550a": "Home sources",
   "e705579d5df04e78": "Frontier address",
   "bc6184ae91a000df": "thb-dashboard address",
@@ -10092,6 +10094,13 @@
       "v": "v"
     },
     "."
+  ],
+  "fae7991e792acbd7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " reviews due in Frontier."
   ],
   "1b5a212be2a4107b": "Earlier today",
   "05577a4c32ba0980": [
@@ -24221,42 +24230,6 @@
   "8779da9f65deb1b4": "фильтр",
   "115c69de3202f664": "Открыть",
   "25bcc20c72403783": "Set the Frontier address under Sources.",
-  "8f5b69db589cbd75": "No reviews due",
-  "4c2caa1057c857b2": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " reviews due"
-  ],
-  "b7b3809de3f74168": "Open Frontier",
-  "b92e3c59d89f6170": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " due"
-  ],
-  "95467d7e3eb35694": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " next"
-  ],
-  "7e784aa4adbdfbd4": "All mine",
-  "d26ab2b34291d5e5": "To review",
-  "88a86f3975e78e1a": "Authored",
   "623b864c6d3073ee": "Nothing here.",
   "509bebba20471869": "draft",
   "2ca880aac52fdd40": "your review",

@@ -1,15 +1,17 @@
-// Home: a briefing for the day. Left, a timeline of classes, deadlines and loans (thb-dashboard)
-// for the next week; right, what needs you, the Frontier review queue, open merge and pull
-// requests on every forge, and agents at work.
+// Home: a briefing for the day. Left, a week timeline of classes, deadlines and loans
+// (thb-dashboard) and Frontier reviews; right, what needs you, open merge and pull requests on
+// every forge, and agents at work.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { PullRequestListInput } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
+import * as Schema from "effect/Schema";
 import { ChevronRightIcon, ExternalLinkIcon, SettingsIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { isElectron } from "../../env";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { cn } from "../../lib/utils";
@@ -30,13 +32,13 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ScrollArea } from "../ui/scroll-area";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { type HomeSources, type Loaded, useFrontier, useHomeSources, useThb } from "./homeSources";
 import {
   buildTimeline,
   countdown,
+  frontierEvents,
   greetingPart,
   thbEvents,
   type TimelineEvent,
@@ -49,10 +51,10 @@ const REVIEW_LIMIT = 30;
 const REVIEW_PREVIEW = 8;
 const INVOLVEMENTS = ["authored", "reviewing"] as const;
 type ReviewFilter = "mine" | (typeof INVOLVEMENTS)[number];
-const KINDS = ["lecture", "deadline", "exam", "library"] as const satisfies TimelineKind[];
-const KIND_SET = new Set<string>(KINDS);
-const isKind = (value: unknown): value is TimelineKind =>
-  typeof value === "string" && KIND_SET.has(value);
+const KINDS = ["lecture", "deadline", "exam", "study", "library"] as const satisfies TimelineKind[];
+const COLLAPSED_KEY = "t3code.home.collapsed";
+const Collapsed = Schema.Array(Schema.String);
+const NONE_COLLAPSED: ReadonlyArray<string> = [];
 
 const KIND_STYLE: Record<TimelineKind, { letter: string; className: string; dot: string }> = {
   lecture: { letter: "L", className: "bg-info/15 text-info-foreground", dot: "bg-info" },
@@ -62,6 +64,7 @@ const KIND_STYLE: Record<TimelineKind, { letter: string; className: string; dot:
     className: "bg-destructive/15 text-destructive-foreground",
     dot: "bg-destructive",
   },
+  study: { letter: "S", className: "bg-success/15 text-success-foreground", dot: "bg-success" },
   library: { letter: "B", className: "bg-primary/15 text-primary", dot: "bg-primary" },
 };
 
@@ -108,9 +111,13 @@ export function HomePage() {
 
   const [kinds, setKinds] = useState<ReadonlyArray<TimelineKind>>([]);
   const [day, setDay] = useState<number | null>(null);
-  const events = thb.status === "ready" ? thbEvents(thb.data) : [];
+  const events = [
+    ...(thb.status === "ready" ? thbEvents(thb.data) : []),
+    ...(frontier.status === "ready" ? frontierEvents(frontier.data, sources.frontierUrl, now) : []),
+  ];
+  const studyDue = frontier.status === "ready" ? frontier.data.reduce((n, s) => n + s.due, 0) : 0;
   const upcoming = buildTimeline(events, now, HORIZON_DAYS).days.flatMap((d) => d.events);
-  const next = upcoming.find((e) => e.kind !== "lecture");
+  const next = upcoming.find((e) => e.kind !== "lecture" && e.kind !== "study");
   const nextClass = upcoming.find((e) => e.kind === "lecture");
   const timeline = buildTimeline(
     events.filter((e) => kinds.length === 0 || kinds.includes(e.kind)),
@@ -152,86 +159,102 @@ export function HomePage() {
       </WorkspacePageHeader>
       <ScrollArea className="relative min-h-0 flex-1">
         <div className="mx-auto flex max-w-6xl flex-col gap-8 px-8 py-6 lg:flex-row">
-          <section
+          <div
             className="w-full shrink-0 lg:w-104"
             style={{
-              ["--home-timeline-row" as string]: "3.5rem 1.125rem minmax(0, 1fr) 2.75rem",
+              ["--home-timeline-row" as string]: "4rem 1.125rem minmax(0, 1fr) 2.75rem",
             }}
           >
             <Greeting now={now} />
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              <Summary needs={needsYou.length} next={next} nextClass={nextClass} now={now} />
+              <Summary
+                needs={needsYou.length}
+                next={next}
+                nextClass={nextClass}
+                studyDue={studyDue}
+                now={now}
+              />
             </p>
-            {thb.status === "ready" ? (
-              <>
-                <WeekStrip
-                  events={events}
-                  now={now}
-                  selected={day}
-                  onSelect={(offset) => setDay((d) => (d === offset ? null : offset))}
-                />
-                <KindFilter events={events} value={kinds} onChange={setKinds} />
-                {showToday ? <EarlierToday events={timeline.earlier} /> : null}
-                {showToday ? <NowLine now={now} /> : null}
-                {days.map((d) => (
-                  <div key={d.key}>
-                    {d.offset > 0 ? <DayHeading date={d.date} offset={d.offset} /> : null}
-                    {d.events.map((event) => (
-                      <TimelineRow key={event.id} event={event} now={now} />
+            <Section id="schedule" label={gt`This week`} className="mt-6">
+              {events.length > 0 ? (
+                <>
+                  <WeekStrip
+                    events={events}
+                    now={now}
+                    selected={day}
+                    onSelect={(offset) => setDay((d) => (d === offset ? null : offset))}
+                  />
+                  <KindFilter events={events} value={kinds} onChange={setKinds} />
+                  <div className="-mx-2 mt-3">
+                    {showToday ? <EarlierToday events={timeline.earlier} /> : null}
+                    {showToday ? <NowLine now={now} /> : null}
+                    {days.map((d) => (
+                      <div key={d.key}>
+                        {d.offset > 0 ? <DayHeading date={d.date} offset={d.offset} /> : null}
+                        {d.events.map((event) => (
+                          <TimelineRow key={event.id} event={event} now={now} />
+                        ))}
+                      </div>
                     ))}
                   </div>
-                ))}
-                {days.length === 0 ? (
-                  <p className="px-2 py-3 text-sm text-muted-foreground">
-                    <T>Nothing scheduled here.</T>
-                  </p>
-                ) : null}
-              </>
-            ) : (
-              <SourceState
-                state={thb}
-                name="thb-dashboard"
-                off={
-                  <T>Add your thb-dashboard token under Sources to see classes and deadlines.</T>
-                }
-              />
-            )}
-          </section>
+                  {days.length === 0 ? (
+                    <p className="py-3 text-sm text-muted-foreground">
+                      <T>Nothing scheduled here.</T>
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+              {thb.status !== "ready" ? (
+                <SourceState
+                  state={thb}
+                  name="thb-dashboard"
+                  off={
+                    <T>Add your thb-dashboard token under Sources to see classes and deadlines.</T>
+                  }
+                />
+              ) : null}
+              {frontier.status !== "ready" ? (
+                <SourceState
+                  state={frontier}
+                  name="Frontier"
+                  off={<T>Set the Frontier address under Sources.</T>}
+                />
+              ) : null}
+            </Section>
+          </div>
 
-          <section
+          <div
             className="min-w-0 flex-1"
             style={{
-              ["--home-list-row" as string]: "0.875rem 3rem minmax(0, 1fr) 7.5rem 2.25rem",
+              ["--home-list-row" as string]:
+                "0.875rem 3.25rem minmax(0, 1fr) 5.25rem 7.5rem 1.75rem",
             }}
           >
-            <ColumnHeading label={gt`Needs you`} count={needsYou.length} />
-            {needsYou.length === 0 ? (
-              <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-success" />
-                <T>Nothing needs you.</T>
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {needsYou.map(({ thread, pill }) => (
-                  <ThreadCard
-                    key={`${thread.environmentId}:${thread.id}`}
-                    thread={thread}
-                    pill={pill}
-                    label={m(pill.label)}
-                    now={now}
-                  />
-                ))}
-              </div>
-            )}
-
-            <ColumnHeading label={gt`Study`} aside="Frontier" />
-            <StudyCard frontier={frontier} sources={sources} />
+            <Section id="needs" label={gt`Needs you`} count={needsYou.length}>
+              {needsYou.length === 0 ? (
+                <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+                  <span className="size-1.5 rounded-full bg-success" />
+                  <T>Nothing needs you.</T>
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {needsYou.map(({ thread, pill }) => (
+                    <ThreadCard
+                      key={`${thread.environmentId}:${thread.id}`}
+                      thread={thread}
+                      pill={pill}
+                      label={m(pill.label)}
+                      now={now}
+                    />
+                  ))}
+                </div>
+              )}
+            </Section>
 
             <ReviewList />
 
             {moving.length > 0 ? (
-              <>
-                <ColumnHeading label={gt`Moving`} count={moving.length} />
+              <Section id="moving" label={gt`Moving`} count={moving.length}>
                 <div className={cn(glass, "p-0.5")}>
                   {moving.map(({ thread }) => (
                     <MovingRow
@@ -241,9 +264,9 @@ export function HomePage() {
                     />
                   ))}
                 </div>
-              </>
+              </Section>
             ) : null}
-          </section>
+          </div>
         </div>
       </ScrollArea>
     </SidebarInset>
@@ -287,11 +310,13 @@ function Summary({
   needs,
   next,
   nextClass,
+  studyDue,
   now,
 }: {
   needs: number;
   next: TimelineEvent | undefined;
   nextClass: TimelineEvent | undefined;
+  studyDue: number;
   now: Date;
 }) {
   const clock = useClock();
@@ -315,6 +340,11 @@ function Summary({
         <T>
           Next class <Var>{clock(nextClass.at, true)}</Var>.
         </T>
+      ) : null}{" "}
+      {studyDue > 0 ? (
+        <T>
+          <Var>{studyDue}</Var> reviews due in Frontier.
+        </T>
       ) : null}
     </>
   );
@@ -333,7 +363,7 @@ function WeekStrip({
 }) {
   const locale = useLocale();
   return (
-    <div className="mt-4 grid grid-cols-7 gap-1">
+    <div className="grid grid-cols-7 gap-1">
       {weekKinds(events, now, 7).map(({ date, kinds }, i) => (
         <button
           type="button"
@@ -341,7 +371,7 @@ function WeekStrip({
           aria-pressed={selected === i}
           onClick={() => onSelect(i)}
           className={cn(
-            "relative h-9 rounded-md border px-1.5 pt-1 text-left text-3xs leading-none transition-colors hover:bg-foreground/5",
+            "flex h-12 flex-col justify-between rounded-lg border p-1.5 text-left transition-colors hover:bg-foreground/5",
             selected === i
               ? "border-primary bg-primary/10 text-foreground"
               : i === 0
@@ -349,8 +379,13 @@ function WeekStrip({
                 : "border-border text-muted-foreground",
           )}
         >
-          {date.toLocaleDateString(locale, { weekday: "short", day: "numeric" })}
-          <span className="absolute bottom-1.5 left-1.5 flex gap-0.5">
+          <span className="flex items-baseline gap-1 leading-none">
+            <span className="text-sm font-medium tabular-nums">{date.getDate()}</span>
+            <span className="text-3xs">
+              {date.toLocaleDateString(locale, { weekday: "short" })}
+            </span>
+          </span>
+          <span className="flex h-1.5 gap-0.5">
             {kinds.map((k) => (
               <span key={k} className={cn("size-1.5 rounded-full", KIND_STYLE[k].dot)} />
             ))}
@@ -375,27 +410,54 @@ function KindFilter({
     lecture: gt`Classes`,
     deadline: gt`Deadlines`,
     exam: gt`Exams`,
+    study: gt`Study`,
     library: gt`Library`,
   };
   return (
-    <ToggleGroup
-      multiple
-      size="xs"
-      aria-label={gt`Filter the timeline`}
-      value={[...value]}
-      onValueChange={(next) => onChange(next.filter(isKind))}
-      className="mt-2"
+    <div role="group" aria-label={gt`Filter the timeline`} className="mt-3 flex flex-wrap gap-1.5">
+      {KINDS.map((kind) => {
+        const count = events.filter((e) => e.kind === kind).length;
+        if (count === 0) return null;
+        const pressed = value.includes(kind);
+        return (
+          <Chip
+            key={kind}
+            pressed={pressed}
+            onClick={() => onChange(pressed ? value.filter((k) => k !== kind) : [...value, kind])}
+          >
+            <span className={cn("size-1.5 rounded-full", KIND_STYLE[kind].dot)} />
+            {labels[kind]}
+            <span className="tabular-nums opacity-60">{count}</span>
+          </Chip>
+        );
+      })}
+    </div>
+  );
+}
+
+function Chip({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+        pressed
+          ? "border-primary/60 bg-primary/15 text-foreground"
+          : "border-border text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+      )}
     >
-      {KINDS.map((kind) => (
-        <Toggle key={kind} value={kind}>
-          <span className={cn("size-1.5 rounded-full", KIND_STYLE[kind].dot)} />
-          {labels[kind]}
-          <span className="tabular-nums text-muted-foreground">
-            {events.filter((e) => e.kind === kind).length}
-          </span>
-        </Toggle>
-      ))}
-    </ToggleGroup>
+      {children}
+    </button>
   );
 }
 
@@ -403,17 +465,15 @@ function EarlierToday({ events }: { events: ReadonlyArray<TimelineEvent> }) {
   const [open, setOpen] = useState(false);
   if (events.length === 0) return null;
   return (
-    <div className="mt-3">
+    <div>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="grid w-full grid-cols-(--home-timeline-row) items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-foreground/5"
       >
-        <ChevronRightIcon
-          className={cn("size-3.5 justify-self-end transition-transform", open && "rotate-90")}
-        />
-        <span className="col-span-2">
+        <span className="col-span-3 flex items-center gap-1">
           <T>Earlier today</T>
+          <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />
         </span>
         <span className="text-center tabular-nums">
           <T>
@@ -436,14 +496,12 @@ function NowLine({ now }: { now: Date }) {
   const clock = useClock();
   return (
     <div className="my-2 grid grid-cols-(--home-timeline-row) items-center gap-1.5 px-2">
-      <span className="whitespace-nowrap text-right font-mono text-2xs tabular-nums text-primary">
+      <span className="whitespace-nowrap font-mono text-2xs tabular-nums text-primary">
         {clock(now)}
       </span>
-      <span className="col-span-3 grid grid-cols-subgrid items-center">
-        <span className="grid place-items-center">
-          <span className="size-2 rounded-full bg-primary" />
-        </span>
-        <span className="col-span-2 -ml-2.5 h-px bg-gradient-to-r from-primary to-transparent" />
+      <span className="col-span-3 flex items-center">
+        <span className="ml-1.25 size-2 shrink-0 rounded-full bg-primary" />
+        <span className="h-px flex-1 bg-gradient-to-r from-primary to-transparent" />
       </span>
     </div>
   );
@@ -454,11 +512,9 @@ function DayHeading({ date, offset }: { date: Date; offset: number }) {
   const weekday = date.toLocaleDateString(locale, { weekday: "long" });
   const day = date.toLocaleDateString(locale, { day: "numeric", month: "short" });
   return (
-    <div className="mt-5 mb-1 grid grid-cols-(--home-timeline-row) items-baseline gap-1.5 border-t border-border/60 px-2 pt-3">
-      <span className="col-span-3 col-start-2 text-sm font-medium">
-        {offset === 1 ? <T>Tomorrow</T> : weekday}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">{day}</span>
-      </span>
+    <div className="mx-2 mt-4 mb-1 flex items-baseline gap-2 border-t border-border/60 pt-3">
+      <span className="text-sm font-medium">{offset === 1 ? <T>Tomorrow</T> : weekday}</span>
+      <span className="text-xs text-muted-foreground">{day}</span>
     </div>
   );
 }
@@ -470,7 +526,7 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
   const time = event.allDay ? null : clock(event.at);
   const body = (
     <>
-      <span className="whitespace-nowrap text-right font-mono text-2xs tabular-nums text-muted-foreground">
+      <span className="whitespace-nowrap font-mono text-2xs tabular-nums text-muted-foreground">
         {time ?? <T>all day</T>}
       </span>
       <span
@@ -492,7 +548,11 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
           <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
         ) : null}
       </span>
-      {left ? (
+      {event.badge !== undefined ? (
+        <span className="rounded-full border border-success/50 py-px text-center text-3xs tabular-nums text-success-foreground">
+          {event.badge}
+        </span>
+      ) : left ? (
         <span
           className={cn(
             "rounded-full border py-px text-center text-3xs tabular-nums",
@@ -524,15 +584,38 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
   );
 }
 
-function ColumnHeading({ label, count, aside }: { label: string; count?: number; aside?: string }) {
+function Section({
+  id,
+  label,
+  count,
+  className,
+  children,
+}: {
+  id: string;
+  label: string;
+  count?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useLocalStorage(COLLAPSED_KEY, NONE_COLLAPSED, Collapsed);
+  const open = !collapsed.includes(id);
   return (
-    <div className="mb-2 mt-6 flex justify-between px-0.5 text-2xs uppercase tracking-wider text-muted-foreground first:mt-1">
-      <span>
-        {label}
-        {count !== undefined ? ` · ${count}` : ""}
-      </span>
-      {aside ? <span>{aside}</span> : null}
-    </div>
+    <section className={cn("mt-8 first:mt-0", className)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setCollapsed((c) => (open ? [...c, id] : c.filter((other) => other !== id)))}
+        className="mb-3 flex w-full items-center gap-1.5 text-2xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
+      >
+        <span>
+          {label}
+          {count !== undefined ? ` · ${count}` : ""}
+        </span>
+        <span className="h-px flex-1 bg-border/60" />
+        <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+      </button>
+      {open ? children : null}
+    </section>
   );
 }
 
@@ -598,82 +681,12 @@ function MovingRow({ thread, now }: { thread: EnvironmentThreadShell; now: Date 
       className="grid grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
     >
       <span className="size-1.5 animate-pulse justify-self-center rounded-full bg-info" />
-      <span className="col-span-2 truncate">{thread.title}</span>
+      <span className="col-span-3 truncate">{thread.title}</span>
       <span className="truncate text-right text-xs text-muted-foreground">{project}</span>
       <span className="text-right text-xs tabular-nums text-muted-foreground">
         {ago(resolveWorkingStartedAt(thread), now)}
       </span>
     </Link>
-  );
-}
-
-function StudyCard({
-  frontier,
-  sources,
-}: {
-  frontier: Loaded<ReadonlyArray<{ id: string; name: string; due: number; next: number }>>;
-  sources: HomeSources;
-}) {
-  if (frontier.status !== "ready") {
-    return (
-      <SourceState
-        state={frontier}
-        name="Frontier"
-        off={<T>Set the Frontier address under Sources.</T>}
-      />
-    );
-  }
-  const due = frontier.data.reduce((n, s) => n + s.due, 0);
-  const subjects = frontier.data.filter((s) => s.due > 0 || s.next > 0);
-  return (
-    <div className={cn(glass, "px-4 py-3")}>
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-medium">
-          {due === 0 ? (
-            <T>No reviews due</T>
-          ) : (
-            <T>
-              <Var>{due}</Var> reviews due
-            </T>
-          )}
-        </span>
-        <span className="flex-1" />
-        <Button
-          size="xs"
-          render={<a href={sources.frontierUrl} target="_blank" rel="noreferrer noopener" />}
-        >
-          <T>Open Frontier</T>
-        </Button>
-      </div>
-      {subjects.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {subjects.map((s) => (
-            <a
-              key={s.id}
-              href={
-                new URL(
-                  `#/c/${encodeURIComponent(s.id)}${s.due > 0 ? "/review" : ""}`,
-                  sources.frontierUrl,
-                ).href
-              }
-              target="_blank"
-              rel="noreferrer noopener"
-              className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
-            >
-              {s.due > 0 ? (
-                <T>
-                  <Var>{s.name}</Var> · <Var>{s.due}</Var> due
-                </T>
-              ) : (
-                <T>
-                  <Var>{s.name}</Var> · <Var>{s.next}</Var> next
-                </T>
-              )}
-            </a>
-          ))}
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -702,50 +715,42 @@ function ReviewList() {
   const filtered = entries.filter((e) => hosts.length === 0 || hosts.includes(hostOf(e.url)));
   const visible = expanded ? filtered : filtered.slice(0, REVIEW_PREVIEW);
   if (filter === "mine" && entries.length === 0 && !list.isPending) return null;
+  const filters: ReadonlyArray<[ReviewFilter, string]> = [
+    ["mine", gt`All mine`],
+    ["reviewing", gt`To review`],
+    ["authored", gt`Authored`],
+  ];
   return (
-    <>
-      <ColumnHeading label={gt`Review`} count={filtered.length} />
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <ToggleGroup
-          size="xs"
-          aria-label={gt`Which merge requests`}
-          value={[filter]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (value === "mine" || value === "authored" || value === "reviewing") {
-              setFilter(value);
-            }
-          }}
-        >
-          <Toggle value="mine">
-            <T>All mine</T>
-          </Toggle>
-          <Toggle value="reviewing">
-            <T>To review</T>
-          </Toggle>
-          <Toggle value="authored">
-            <T>Authored</T>
-          </Toggle>
-        </ToggleGroup>
-        {forges.length > 1 ? (
-          <ToggleGroup
-            multiple
-            size="xs"
-            aria-label={gt`Filter by forge`}
-            value={[...hosts]}
-            onValueChange={(next) => setHosts(next.filter((v) => typeof v === "string"))}
-          >
-            {forges.map(([host, provider]) => {
+    <Section id="review" label={gt`Review`} count={filtered.length}>
+      <div
+        role="group"
+        aria-label={gt`Filter merge requests`}
+        className="mb-3 flex flex-wrap items-center gap-1.5"
+      >
+        {filters.map(([value, label]) => (
+          <Chip key={value} pressed={filter === value} onClick={() => setFilter(value)}>
+            {label}
+          </Chip>
+        ))}
+        {forges.length > 1 ? <span className="mx-1 h-4 w-px bg-border" /> : null}
+        {forges.length > 1
+          ? forges.map(([host, provider]) => {
               const { Icon } = getSourceControlPresentationForKind(provider);
+              const pressed = hosts.includes(host);
               return (
-                <Toggle key={host} value={host}>
+                <Chip
+                  key={host}
+                  pressed={pressed}
+                  onClick={() =>
+                    setHosts(pressed ? hosts.filter((h) => h !== host) : [...hosts, host])
+                  }
+                >
                   <Icon className="size-3.5" />
                   {host}
-                </Toggle>
+                </Chip>
               );
-            })}
-          </ToggleGroup>
-        ) : null}
+            })
+          : null}
       </div>
       <div className={cn(glass, "p-0.5")}>
         {list.isPending && entries.length === 0 ? (
@@ -779,16 +784,15 @@ function ReviewList() {
                 {entry.provider === "gitlab" ? "!" : "#"}
                 {entry.number}
               </span>
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="min-w-0 truncate">{entry.title}</span>
-                {entry.isDraft ? (
-                  <span className="shrink-0 rounded-full border border-border px-1.5 text-2xs text-muted-foreground">
-                    <T>draft</T>
-                  </span>
-                ) : null}
+              <span className="truncate">{entry.title}</span>
+              <span className="flex gap-1">
                 {entry.viewerReviewRequested ? (
-                  <span className="shrink-0 rounded-full border border-info/50 px-1.5 text-2xs text-info-foreground">
+                  <span className="rounded-full border border-info/50 px-1.5 text-2xs text-info-foreground">
                     <T>your review</T>
+                  </span>
+                ) : entry.isDraft ? (
+                  <span className="rounded-full border border-border px-1.5 text-2xs text-muted-foreground">
+                    <T>draft</T>
                   </span>
                 ) : null}
               </span>
@@ -817,7 +821,7 @@ function ReviewList() {
           </button>
         ) : null}
       </div>
-    </>
+    </Section>
   );
 }
 
@@ -831,7 +835,7 @@ function hostOf(url: string): string {
 
 function SourceState<A>({ state, name, off }: { state: Loaded<A>; name: string; off: ReactNode }) {
   return (
-    <div className={cn(glass, "mt-4 px-4 py-3 text-sm text-muted-foreground")}>
+    <div className={cn(glass, "mt-3 px-4 py-3 text-sm text-muted-foreground")}>
       {state.status === "off" ? (
         off
       ) : state.status === "loading" ? (
