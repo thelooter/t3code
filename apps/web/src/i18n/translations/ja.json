@@ -8640,8 +8640,14 @@
   "dc51ec5b41e61ba0": "ホーム",
   "7510b8a8a09a94e1": "Study",
   "b3dc390d839a1f4c": "Moving",
+  "1ff411535922d56a": "Classes",
+  "7b28381bf8fc5157": "Deadlines",
+  "7d67463cec9c250a": "Exams",
+  "809387cca456d3c8": "Library",
+  "723c64944bb41a9d": "Filter the timeline",
   "80eea8bf570080ab": "Review",
-  "96f1c36e2b3245d2": "all forges",
+  "b2fa8fd6dd5dc686": "Which merge requests",
+  "a8ee0af4ac289ca8": "Filter by forge",
   "5720fd857946550a": "Home sources",
   "e705579d5df04e78": "Frontier address",
   "bc6184ae91a000df": "thb-dashboard address",
@@ -8654,6 +8660,7 @@
     },
     " working"
   ],
+  "7118eea899192320": "Nothing scheduled here.",
   "2a8af4c2abd61a35": "Add your thb-dashboard token under Sources to see classes and deadlines.",
   "a51df070b77d16e0": "Nothing needs you.",
   "db3b5f85fc52a665": "Good morning",
@@ -21748,8 +21755,19 @@
     },
     " next"
   ],
+  "7e784aa4adbdfbd4": "All mine",
+  "d26ab2b34291d5e5": "To review",
+  "88a86f3975e78e1a": "Authored",
+  "623b864c6d3073ee": "Nothing here.",
   "509bebba20471869": "draft",
   "2ca880aac52fdd40": "your review",
+  "7f25ea8e6d9478f3": [
+    "Show all ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "aa30e94866d3ba03": [
     "Loading ",
     {

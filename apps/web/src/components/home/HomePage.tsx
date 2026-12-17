@@ -30,6 +30,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ScrollArea } from "../ui/scroll-area";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { type HomeSources, type Loaded, useFrontier, useHomeSources, useThb } from "./homeSources";
@@ -45,7 +46,13 @@ import {
 
 const HORIZON_DAYS = 7;
 const REVIEW_LIMIT = 30;
+const REVIEW_PREVIEW = 8;
 const INVOLVEMENTS = ["authored", "reviewing"] as const;
+type ReviewFilter = "mine" | (typeof INVOLVEMENTS)[number];
+const KINDS = ["lecture", "deadline", "exam", "library"] as const satisfies TimelineKind[];
+const KIND_SET = new Set<string>(KINDS);
+const isKind = (value: unknown): value is TimelineKind =>
+  typeof value === "string" && KIND_SET.has(value);
 
 const KIND_STYLE: Record<TimelineKind, { letter: string; className: string; dot: string }> = {
   lecture: { letter: "L", className: "bg-info/15 text-info-foreground", dot: "bg-info" },
@@ -99,10 +106,19 @@ export function HomePage() {
   );
   const moving = withStatus.filter((t) => t.pill !== null && MOVING.has(t.pill.label));
 
+  const [kinds, setKinds] = useState<ReadonlyArray<TimelineKind>>([]);
+  const [day, setDay] = useState<number | null>(null);
   const events = thb.status === "ready" ? thbEvents(thb.data) : [];
-  const timeline = buildTimeline(events, now, HORIZON_DAYS);
-  const next = timeline.days.flatMap((d) => d.events).find((e) => e.kind !== "lecture");
-  const nextClass = timeline.days.flatMap((d) => d.events).find((e) => e.kind === "lecture");
+  const upcoming = buildTimeline(events, now, HORIZON_DAYS).days.flatMap((d) => d.events);
+  const next = upcoming.find((e) => e.kind !== "lecture");
+  const nextClass = upcoming.find((e) => e.kind === "lecture");
+  const timeline = buildTimeline(
+    events.filter((e) => kinds.length === 0 || kinds.includes(e.kind)),
+    now,
+    HORIZON_DAYS,
+  );
+  const days = day === null ? timeline.days : timeline.days.filter((d) => d.offset === day);
+  const showToday = day === null || day === 0;
 
   return (
     <SidebarInset
@@ -148,17 +164,28 @@ export function HomePage() {
             </p>
             {thb.status === "ready" ? (
               <>
-                <WeekStrip events={events} now={now} />
-                <EarlierToday events={timeline.earlier} />
-                <NowLine now={now} />
-                {timeline.days.map((day) => (
-                  <div key={day.key}>
-                    {day.offset > 0 ? <DayHeading date={day.date} offset={day.offset} /> : null}
-                    {day.events.map((event) => (
+                <WeekStrip
+                  events={events}
+                  now={now}
+                  selected={day}
+                  onSelect={(offset) => setDay((d) => (d === offset ? null : offset))}
+                />
+                <KindFilter events={events} value={kinds} onChange={setKinds} />
+                {showToday ? <EarlierToday events={timeline.earlier} /> : null}
+                {showToday ? <NowLine now={now} /> : null}
+                {days.map((d) => (
+                  <div key={d.key}>
+                    {d.offset > 0 ? <DayHeading date={d.date} offset={d.offset} /> : null}
+                    {d.events.map((event) => (
                       <TimelineRow key={event.id} event={event} now={now} />
                     ))}
                   </div>
                 ))}
+                {days.length === 0 ? (
+                  <p className="px-2 py-3 text-sm text-muted-foreground">
+                    <T>Nothing scheduled here.</T>
+                  </p>
+                ) : null}
               </>
             ) : (
               <SourceState
@@ -293,16 +320,33 @@ function Summary({
   );
 }
 
-function WeekStrip({ events, now }: { events: ReadonlyArray<TimelineEvent>; now: Date }) {
+function WeekStrip({
+  events,
+  now,
+  selected,
+  onSelect,
+}: {
+  events: ReadonlyArray<TimelineEvent>;
+  now: Date;
+  selected: number | null;
+  onSelect: (offset: number) => void;
+}) {
   const locale = useLocale();
   return (
     <div className="mt-4 grid grid-cols-7 gap-1">
       {weekKinds(events, now, 7).map(({ date, kinds }, i) => (
-        <div
+        <button
+          type="button"
           key={date.toISOString()}
+          aria-pressed={selected === i}
+          onClick={() => onSelect(i)}
           className={cn(
-            "relative h-9 rounded-md border px-1.5 pt-1 text-3xs leading-none",
-            i === 0 ? "border-primary text-foreground" : "border-border text-muted-foreground",
+            "relative h-9 rounded-md border px-1.5 pt-1 text-left text-3xs leading-none transition-colors hover:bg-foreground/5",
+            selected === i
+              ? "border-primary bg-primary/10 text-foreground"
+              : i === 0
+                ? "border-primary/60 text-foreground"
+                : "border-border text-muted-foreground",
           )}
         >
           {date.toLocaleDateString(locale, { weekday: "short", day: "numeric" })}
@@ -311,9 +355,47 @@ function WeekStrip({ events, now }: { events: ReadonlyArray<TimelineEvent>; now:
               <span key={k} className={cn("size-1.5 rounded-full", KIND_STYLE[k].dot)} />
             ))}
           </span>
-        </div>
+        </button>
       ))}
     </div>
+  );
+}
+
+function KindFilter({
+  events,
+  value,
+  onChange,
+}: {
+  events: ReadonlyArray<TimelineEvent>;
+  value: ReadonlyArray<TimelineKind>;
+  onChange: (kinds: ReadonlyArray<TimelineKind>) => void;
+}) {
+  const gt = useGT();
+  const labels: Record<TimelineKind, string> = {
+    lecture: gt`Classes`,
+    deadline: gt`Deadlines`,
+    exam: gt`Exams`,
+    library: gt`Library`,
+  };
+  return (
+    <ToggleGroup
+      multiple
+      size="xs"
+      aria-label={gt`Filter the timeline`}
+      value={[...value]}
+      onValueChange={(next) => onChange(next.filter(isKind))}
+      className="mt-2"
+    >
+      {KINDS.map((kind) => (
+        <Toggle key={kind} value={kind}>
+          <span className={cn("size-1.5 rounded-full", KIND_STYLE[kind].dot)} />
+          {labels[kind]}
+          <span className="tabular-nums text-muted-foreground">
+            {events.filter((e) => e.kind === kind).length}
+          </span>
+        </Toggle>
+      ))}
+    </ToggleGroup>
   );
 }
 
@@ -386,8 +468,8 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
   const style = KIND_STYLE[event.kind];
   const left = now ? countdown(event.at, now) : null;
   const time = event.allDay ? null : clock(event.at);
-  return (
-    <div className="group grid grid-cols-(--home-timeline-row) items-center gap-1.5 rounded-lg px-2 py-1.5 hover:bg-foreground/5">
+  const body = (
+    <>
       <span className="whitespace-nowrap text-right font-mono text-2xs tabular-nums text-muted-foreground">
         {time ?? <T>all day</T>}
       </span>
@@ -407,15 +489,7 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
           ) : null}
         </span>
         {event.href ? (
-          <a
-            href={event.href}
-            target="_blank"
-            rel="noreferrer noopener"
-            aria-label={event.title}
-            className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
-          >
-            <ExternalLinkIcon className="size-3.5" />
-          </a>
+          <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
         ) : null}
       </span>
       {left ? (
@@ -432,7 +506,21 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
       ) : (
         <span />
       )}
-    </div>
+    </>
+  );
+  const row =
+    "group grid grid-cols-(--home-timeline-row) items-center gap-1.5 rounded-lg px-2 py-1.5";
+  return event.href ? (
+    <a
+      href={event.href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className={cn(row, "hover:bg-foreground/5")}
+    >
+      {body}
+    </a>
+  ) : (
+    <div className={row}>{body}</div>
   );
 }
 
@@ -560,9 +648,17 @@ function StudyCard({
       {subjects.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {subjects.map((s) => (
-            <span
+            <a
               key={s.id}
-              className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground"
+              href={
+                new URL(
+                  `#/c/${encodeURIComponent(s.id)}${s.due > 0 ? "/review" : ""}`,
+                  sources.frontierUrl,
+                ).href
+              }
+              target="_blank"
+              rel="noreferrer noopener"
+              className="rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
             >
               {s.due > 0 ? (
                 <T>
@@ -573,7 +669,7 @@ function StudyCard({
                   <Var>{s.name}</Var> · <Var>{s.next}</Var> next
                 </T>
               )}
-            </span>
+            </a>
           ))}
         </div>
       ) : null}
@@ -585,10 +681,13 @@ function ReviewList() {
   const gt = useGT();
   const navigate = useNavigate();
   const environmentIds = useConnectedEnvironmentIds();
+  const [filter, setFilter] = useState<ReviewFilter>("mine");
+  const [hosts, setHosts] = useState<ReadonlyArray<string>>([]);
+  const [expanded, setExpanded] = useState(false);
   // Only what involves you: what you opened and what waits on your review, on every forge.
   const list = usePullRequestList(
     environmentIds.flatMap((environmentId) =>
-      INVOLVEMENTS.map((involvement) => ({
+      (filter === "mine" ? INVOLVEMENTS : [filter]).map((involvement) => ({
         environmentId,
         input: { state: "open", involvement, limit: REVIEW_LIMIT } satisfies PullRequestListInput,
       })),
@@ -597,17 +696,68 @@ function ReviewList() {
   const entries = [
     ...new Map((list.data?.entries ?? []).map((entry) => [entry.url, entry])).values(),
   ].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  if (entries.length === 0 && !list.isPending) return null;
+  const forges = [
+    ...new Map(entries.map((entry) => [hostOf(entry.url), entry.provider])).entries(),
+  ].toSorted(([a], [b]) => a.localeCompare(b));
+  const filtered = entries.filter((e) => hosts.length === 0 || hosts.includes(hostOf(e.url)));
+  const visible = expanded ? filtered : filtered.slice(0, REVIEW_PREVIEW);
+  if (filter === "mine" && entries.length === 0 && !list.isPending) return null;
   return (
     <>
-      <ColumnHeading label={gt`Review`} count={entries.length} aside={gt`all forges`} />
+      <ColumnHeading label={gt`Review`} count={filtered.length} />
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <ToggleGroup
+          size="xs"
+          aria-label={gt`Which merge requests`}
+          value={[filter]}
+          onValueChange={(next) => {
+            const value = next[0];
+            if (value === "mine" || value === "authored" || value === "reviewing") {
+              setFilter(value);
+            }
+          }}
+        >
+          <Toggle value="mine">
+            <T>All mine</T>
+          </Toggle>
+          <Toggle value="reviewing">
+            <T>To review</T>
+          </Toggle>
+          <Toggle value="authored">
+            <T>Authored</T>
+          </Toggle>
+        </ToggleGroup>
+        {forges.length > 1 ? (
+          <ToggleGroup
+            multiple
+            size="xs"
+            aria-label={gt`Filter by forge`}
+            value={[...hosts]}
+            onValueChange={(next) => setHosts(next.filter((v) => typeof v === "string"))}
+          >
+            {forges.map(([host, provider]) => {
+              const { Icon } = getSourceControlPresentationForKind(provider);
+              return (
+                <Toggle key={host} value={host}>
+                  <Icon className="size-3.5" />
+                  {host}
+                </Toggle>
+              );
+            })}
+          </ToggleGroup>
+        ) : null}
+      </div>
       <div className={cn(glass, "p-0.5")}>
         {list.isPending && entries.length === 0 ? (
           <div className="px-3 py-2 text-xs text-muted-foreground">
             <T>Loading…</T>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="px-3 py-2 text-xs text-muted-foreground">
+            <T>Nothing here.</T>
+          </div>
         ) : null}
-        {entries.map((entry) => {
+        {visible.map((entry) => {
           const { Icon } = getSourceControlPresentationForKind(entry.provider);
           const checks = entry.checksState
             ? pullRequestChecksStatePresentation(entry.checksState)
@@ -651,9 +801,32 @@ function ReviewList() {
             </button>
           );
         })}
+        {filtered.length > REVIEW_PREVIEW ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            className="w-full rounded-lg border-t border-border/60 px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+          >
+            {expanded ? (
+              <T>Show less</T>
+            ) : (
+              <T>
+                Show all <Var>{filtered.length}</Var>
+              </T>
+            )}
+          </button>
+        ) : null}
       </div>
     </>
   );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }
 
 function SourceState<A>({ state, name, off }: { state: Loaded<A>; name: string; off: ReactNode }) {
