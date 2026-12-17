@@ -43,6 +43,7 @@ import {
 
 const HORIZON_DAYS = 7;
 const REVIEW_LIMIT = 30;
+const INVOLVEMENTS = ["authored", "reviewing"] as const;
 
 const KIND_STYLE: Record<TimelineKind, { letter: string; className: string; dot: string }> = {
   lecture: { letter: "L", className: "bg-info/15 text-info-foreground", dot: "bg-info" },
@@ -558,13 +559,18 @@ function ReviewList() {
   const gt = useGT();
   const navigate = useNavigate();
   const environmentIds = useConnectedEnvironmentIds();
-  const input: PullRequestListInput = { state: "open", limit: REVIEW_LIMIT };
+  // Only what involves you: what you opened and what waits on your review, on every forge.
   const list = usePullRequestList(
-    environmentIds.map((environmentId) => ({ environmentId, input })),
+    environmentIds.flatMap((environmentId) =>
+      INVOLVEMENTS.map((involvement) => ({
+        environmentId,
+        input: { state: "open", involvement, limit: REVIEW_LIMIT } satisfies PullRequestListInput,
+      })),
+    ),
   );
-  const entries = (list.data?.entries ?? []).toSorted((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
+  const entries = [
+    ...new Map((list.data?.entries ?? []).map((entry) => [entry.url, entry])).values(),
+  ].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   if (entries.length === 0 && !list.isPending) return null;
   return (
     <>
@@ -605,12 +611,14 @@ function ReviewList() {
                   <T>draft</T>
                 </span>
               ) : null}
+              {entry.viewerReviewRequested ? (
+                <span className="rounded-full border border-info/50 px-1.5 text-2xs text-info-foreground">
+                  <T>your review</T>
+                </span>
+              ) : null}
               {checks ? (
-                <span
-                  className={cn("inline-flex items-center gap-1 text-2xs", checks.toneClassName)}
-                >
-                  <checks.Icon className="size-3" />
-                  {checks.label}
+                <span className={cn("inline-flex", checks.toneClassName)}>
+                  <checks.Icon aria-label={checks.label} className="size-3.5" />
                 </span>
               ) : null}
             </button>
