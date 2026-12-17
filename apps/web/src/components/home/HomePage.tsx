@@ -158,114 +158,122 @@ export function HomePage() {
         <SourcesButton sources={sources} onChange={setSources} />
       </WorkspacePageHeader>
       <ScrollArea className="relative min-h-0 flex-1">
-        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-8 py-6 lg:flex-row">
-          <div
-            className="w-full shrink-0 lg:w-104"
-            style={{
-              ["--home-timeline-row" as string]: "4rem 1.125rem minmax(0, 1fr) 2.75rem",
-            }}
-          >
-            <Greeting now={now} />
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              <Summary
-                needs={needsYou.length}
-                next={next}
-                nextClass={nextClass}
-                studyDue={studyDue}
-                now={now}
-              />
-            </p>
-            <Section id="schedule" label={gt`This week`} className="mt-6">
-              {events.length > 0 ? (
-                <>
-                  <WeekStrip
-                    events={events}
-                    now={now}
-                    selected={day}
-                    onSelect={(offset) => setDay((d) => (d === offset ? null : offset))}
+        <div className="mx-auto max-w-6xl px-8 py-6">
+          <Greeting now={now} />
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            <Summary
+              needs={needsYou.length}
+              next={next}
+              nextClass={nextClass}
+              studyDue={studyDue}
+              now={now}
+            />
+          </p>
+          <div className="mt-8 flex flex-col gap-10 lg:flex-row">
+            <div
+              className="w-full shrink-0 lg:w-112"
+              style={{
+                ["--home-timeline-row" as string]: "4rem 1.125rem minmax(0, 1fr) 2.75rem",
+              }}
+            >
+              <Section id="schedule" label={gt`This week`}>
+                {events.length > 0 ? (
+                  <>
+                    <WeekStrip
+                      events={events}
+                      now={now}
+                      selected={day}
+                      onSelect={(offset) => setDay((d) => (d === offset ? null : offset))}
+                    />
+                    <KindFilter events={events} value={kinds} onChange={setKinds} />
+                    <div className="-mx-2 mt-3">
+                      {showToday ? <EarlierToday events={timeline.earlier} /> : null}
+                      {showToday ? <NowLine now={now} /> : null}
+                      {days.map((d) => (
+                        <div key={d.key}>
+                          {d.offset > 0 ? <DayHeading date={d.date} offset={d.offset} /> : null}
+                          {d.events.map((event) => (
+                            <TimelineRow key={event.id} event={event} now={now} />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                    {days.length === 0 ? (
+                      <p className="py-3 text-sm text-muted-foreground">
+                        <T>Nothing scheduled here.</T>
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+                {thb.status !== "ready" ? (
+                  <SourceState
+                    state={thb}
+                    name="thb-dashboard"
+                    off={
+                      <T>
+                        Add your thb-dashboard token under Sources to see classes and deadlines.
+                      </T>
+                    }
                   />
-                  <KindFilter events={events} value={kinds} onChange={setKinds} />
-                  <div className="-mx-2 mt-3">
-                    {showToday ? <EarlierToday events={timeline.earlier} /> : null}
-                    {showToday ? <NowLine now={now} /> : null}
-                    {days.map((d) => (
-                      <div key={d.key}>
-                        {d.offset > 0 ? <DayHeading date={d.date} offset={d.offset} /> : null}
-                        {d.events.map((event) => (
-                          <TimelineRow key={event.id} event={event} now={now} />
-                        ))}
-                      </div>
+                ) : null}
+                {frontier.status !== "ready" ? (
+                  <SourceState
+                    state={frontier}
+                    name="Frontier"
+                    off={<T>Set the Frontier address under Sources.</T>}
+                  />
+                ) : null}
+              </Section>
+            </div>
+
+            <div
+              className="min-w-0 flex-1"
+              style={{
+                ["--home-list-row" as string]:
+                  "0.875rem 3.25rem minmax(0, 1fr) 5.25rem 7.5rem 1.75rem",
+              }}
+            >
+              <Section id="needs" label={gt`Needs you`} count={needsYou.length}>
+                {needsYou.length === 0 ? (
+                  <div className={cn(glass, "p-0.5")}>
+                    <p className="grid grid-cols-(--home-list-row) items-center gap-2.5 px-3 py-1.5 text-sm text-muted-foreground">
+                      <span className="size-1.5 justify-self-center rounded-full bg-success" />
+                      <span className="col-span-5">
+                        <T>Nothing needs you.</T>
+                      </span>
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {needsYou.map(({ thread, pill }) => (
+                      <ThreadCard
+                        key={`${thread.environmentId}:${thread.id}`}
+                        thread={thread}
+                        pill={pill}
+                        label={m(pill.label)}
+                        now={now}
+                      />
                     ))}
                   </div>
-                  {days.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">
-                      <T>Nothing scheduled here.</T>
-                    </p>
-                  ) : null}
-                </>
-              ) : null}
-              {thb.status !== "ready" ? (
-                <SourceState
-                  state={thb}
-                  name="thb-dashboard"
-                  off={
-                    <T>Add your thb-dashboard token under Sources to see classes and deadlines.</T>
-                  }
-                />
-              ) : null}
-              {frontier.status !== "ready" ? (
-                <SourceState
-                  state={frontier}
-                  name="Frontier"
-                  off={<T>Set the Frontier address under Sources.</T>}
-                />
-              ) : null}
-            </Section>
-          </div>
-
-          <div
-            className="min-w-0 flex-1"
-            style={{
-              ["--home-list-row" as string]:
-                "0.875rem 3.25rem minmax(0, 1fr) 5.25rem 7.5rem 1.75rem",
-            }}
-          >
-            <Section id="needs" label={gt`Needs you`} count={needsYou.length}>
-              {needsYou.length === 0 ? (
-                <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
-                  <span className="size-1.5 rounded-full bg-success" />
-                  <T>Nothing needs you.</T>
-                </p>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  {needsYou.map(({ thread, pill }) => (
-                    <ThreadCard
-                      key={`${thread.environmentId}:${thread.id}`}
-                      thread={thread}
-                      pill={pill}
-                      label={m(pill.label)}
-                      now={now}
-                    />
-                  ))}
-                </div>
-              )}
-            </Section>
-
-            <ReviewList />
-
-            {moving.length > 0 ? (
-              <Section id="moving" label={gt`Moving`} count={moving.length}>
-                <div className={cn(glass, "p-0.5")}>
-                  {moving.map(({ thread }) => (
-                    <MovingRow
-                      key={`${thread.environmentId}:${thread.id}`}
-                      thread={thread}
-                      now={now}
-                    />
-                  ))}
-                </div>
+                )}
               </Section>
-            ) : null}
+
+              <ReviewList />
+
+              {moving.length > 0 ? (
+                <Section id="moving" label={gt`Moving`} count={moving.length}>
+                  <div className={cn(glass, "p-0.5")}>
+                    {moving.map(({ thread }) => (
+                      <MovingRow
+                        key={`${thread.environmentId}:${thread.id}`}
+                        thread={thread}
+                        now={now}
+                      />
+                    ))}
+                  </div>
+                </Section>
+              ) : null}
+            </div>
           </div>
         </div>
       </ScrollArea>
@@ -414,7 +422,7 @@ function KindFilter({
     library: gt`Library`,
   };
   return (
-    <div role="group" aria-label={gt`Filter the timeline`} className="mt-3 flex flex-wrap gap-1.5">
+    <div role="group" aria-label={gt`Filter the timeline`} className="mt-3 flex flex-wrap gap-1">
       {KINDS.map((kind) => {
         const count = events.filter((e) => e.kind === kind).length;
         if (count === 0) return null;
@@ -450,7 +458,7 @@ function Chip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+        "inline-flex h-6 items-center gap-1.5 rounded-full border px-2 text-xs transition-colors",
         pressed
           ? "border-primary/60 bg-primary/15 text-foreground"
           : "border-border text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
@@ -678,7 +686,7 @@ function MovingRow({ thread, now }: { thread: EnvironmentThreadShell; now: Date 
     <Link
       to="/$environmentId/$threadId"
       params={params}
-      className="grid grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
+      className="grid grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
     >
       <span className="size-1.5 animate-pulse justify-self-center rounded-full bg-info" />
       <span className="col-span-3 truncate">{thread.title}</span>
@@ -725,7 +733,7 @@ function ReviewList() {
       <div
         role="group"
         aria-label={gt`Filter merge requests`}
-        className="mb-3 flex flex-wrap items-center gap-1.5"
+        className="mb-3 flex flex-wrap items-center gap-1"
       >
         {filters.map(([value, label]) => (
           <Chip key={value} pressed={filter === value} onClick={() => setFilter(value)}>
@@ -777,7 +785,7 @@ function ReviewList() {
                   search: { ...readPullRequestListPreferences(), selectedUrl: entry.url },
                 })
               }
-              className="grid w-full grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
+              className="grid w-full grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
             >
               <Icon className="size-3.5 text-muted-foreground" />
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
