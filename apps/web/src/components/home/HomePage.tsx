@@ -10,6 +10,7 @@ import { ChevronRightIcon, ExternalLinkIcon, SettingsIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { isElectron } from "../../env";
+import { usePrimarySettings } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { cn } from "../../lib/utils";
 import { getSourceControlPresentationForKind } from "../../sourceControlPresentation";
@@ -17,6 +18,7 @@ import { useProjects, useVisibleThreadShells } from "../../state/entities";
 import { useConnectedEnvironmentIds } from "../../state/environments";
 import { usePullRequestList } from "../../state/pullRequests";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { resolveHour12 } from "../../timestampFormat";
 import { pullRequestChecksStatePresentation } from "../pullRequest/pullRequestPresentation";
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
 import {
@@ -137,8 +139,7 @@ export function HomePage() {
           <section
             className="w-full shrink-0 lg:w-104"
             style={{
-              ["--home-timeline-row" as string]: "3.25rem 1.125rem 1fr auto",
-              ["--home-timeline-now" as string]: "3.25rem 1fr",
+              ["--home-timeline-row" as string]: "3.5rem 1.125rem minmax(0, 1fr) 2.75rem",
             }}
           >
             <Greeting now={now} />
@@ -170,7 +171,12 @@ export function HomePage() {
             )}
           </section>
 
-          <section className="min-w-0 flex-1">
+          <section
+            className="min-w-0 flex-1"
+            style={{
+              ["--home-list-row" as string]: "0.875rem 3rem minmax(0, 1fr) 7.5rem 2.25rem",
+            }}
+          >
             <ColumnHeading label={gt`Needs you`} count={needsYou.length} />
             {needsYou.length === 0 ? (
               <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
@@ -217,6 +223,18 @@ export function HomePage() {
   );
 }
 
+function useClock(): (at: Date, withWeekday?: boolean) => string {
+  const locale = useLocale();
+  const hour12 = usePrimarySettings((settings) => resolveHour12(settings.timestampFormat));
+  return (at, withWeekday = false) =>
+    at.toLocaleString(locale, {
+      ...(withWeekday ? { weekday: "short" } : {}),
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12,
+    });
+}
+
 function Greeting({ now }: { now: Date }) {
   const locale = useLocale();
   const part = greetingPart(now);
@@ -249,9 +267,7 @@ function Summary({
   nextClass: TimelineEvent | undefined;
   now: Date;
 }) {
-  const locale = useLocale();
-  const when = (e: TimelineEvent) =>
-    e.at.toLocaleString(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const clock = useClock();
   return (
     <>
       {needs === 0 ? (
@@ -270,7 +286,7 @@ function Summary({
       ) : null}{" "}
       {nextClass ? (
         <T>
-          Next class <Var>{when(nextClass)}</Var>.
+          Next class <Var>{clock(nextClass.at, true)}</Var>.
         </T>
       ) : null}
     </>
@@ -309,14 +325,19 @@ function EarlierToday({ events }: { events: ReadonlyArray<TimelineEvent> }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-foreground/5"
+        className="grid w-full grid-cols-(--home-timeline-row) items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-foreground/5"
       >
-        <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-        <T>Earlier today</T>
-        <span className="flex-1" />
-        <T>
-          <Var>{events.length}</Var> done
-        </T>
+        <ChevronRightIcon
+          className={cn("size-3.5 justify-self-end transition-transform", open && "rotate-90")}
+        />
+        <span className="col-span-2">
+          <T>Earlier today</T>
+        </span>
+        <span className="text-center tabular-nums">
+          <T>
+            <Var>{events.length}</Var> done
+          </T>
+        </span>
       </button>
       {open ? (
         <div className="opacity-60">
@@ -330,14 +351,17 @@ function EarlierToday({ events }: { events: ReadonlyArray<TimelineEvent> }) {
 }
 
 function NowLine({ now }: { now: Date }) {
-  const locale = useLocale();
+  const clock = useClock();
   return (
-    <div className="my-2 grid grid-cols-(--home-timeline-now) items-center gap-1.5 px-2">
-      <span className="text-right font-mono text-2xs text-primary">
-        {now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+    <div className="my-2 grid grid-cols-(--home-timeline-row) items-center gap-1.5 px-2">
+      <span className="whitespace-nowrap text-right font-mono text-2xs tabular-nums text-primary">
+        {clock(now)}
       </span>
-      <span className="relative h-px bg-gradient-to-r from-primary to-transparent">
-        <span className="absolute -left-1 -top-1 size-2 rounded-full bg-primary" />
+      <span className="col-span-3 grid grid-cols-subgrid items-center">
+        <span className="grid place-items-center">
+          <span className="size-2 rounded-full bg-primary" />
+        </span>
+        <span className="col-span-2 -ml-2.5 h-px bg-gradient-to-r from-primary to-transparent" />
       </span>
     </div>
   );
@@ -348,23 +372,23 @@ function DayHeading({ date, offset }: { date: Date; offset: number }) {
   const weekday = date.toLocaleDateString(locale, { weekday: "long" });
   const day = date.toLocaleDateString(locale, { day: "numeric", month: "short" });
   return (
-    <div className="mt-4 mb-1 flex items-baseline gap-2 px-2">
-      <span className="text-sm font-medium">{offset === 1 ? <T>Tomorrow</T> : weekday}</span>
-      <span className="text-xs text-muted-foreground">{day}</span>
+    <div className="mt-5 mb-1 grid grid-cols-(--home-timeline-row) items-baseline gap-1.5 border-t border-border/60 px-2 pt-3">
+      <span className="col-span-3 col-start-2 text-sm font-medium">
+        {offset === 1 ? <T>Tomorrow</T> : weekday}
+        <span className="ml-2 text-xs font-normal text-muted-foreground">{day}</span>
+      </span>
     </div>
   );
 }
 
 function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null }) {
-  const locale = useLocale();
+  const clock = useClock();
   const style = KIND_STYLE[event.kind];
   const left = now ? countdown(event.at, now) : null;
-  const time = event.allDay
-    ? null
-    : event.at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const time = event.allDay ? null : clock(event.at);
   return (
     <div className="group grid grid-cols-(--home-timeline-row) items-center gap-1.5 rounded-lg px-2 py-1.5 hover:bg-foreground/5">
-      <span className="text-right font-mono text-2xs text-muted-foreground">
+      <span className="whitespace-nowrap text-right font-mono text-2xs tabular-nums text-muted-foreground">
         {time ?? <T>all day</T>}
       </span>
       <span
@@ -375,36 +399,39 @@ function TimelineRow({ event, now }: { event: TimelineEvent; now: Date | null })
       >
         {style.letter}
       </span>
-      <span className="min-w-0 truncate text-sm">
-        {event.title}
-        {event.detail ? (
-          <span className="text-xs text-muted-foreground"> · {event.detail}</span>
-        ) : null}
-      </span>
-      <span className="flex items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate text-sm">
+          {event.title}
+          {event.detail ? (
+            <span className="text-xs text-muted-foreground"> · {event.detail}</span>
+          ) : null}
+        </span>
         {event.href ? (
           <a
             href={event.href}
             target="_blank"
             rel="noreferrer noopener"
-            className="hidden rounded-md border border-border px-1.5 py-0.5 text-2xs text-muted-foreground group-hover:inline-flex hover:text-foreground"
+            aria-label={event.title}
+            className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
           >
-            <T>Open</T> <ExternalLinkIcon className="ml-1 size-3" />
+            <ExternalLinkIcon className="size-3.5" />
           </a>
         ) : null}
-        {left ? (
-          <span
-            className={cn(
-              "whitespace-nowrap rounded-full border px-1.5 py-px text-3xs",
-              left.hot
-                ? "border-warning/60 text-warning-foreground"
-                : "border-border text-muted-foreground",
-            )}
-          >
-            {left.label}
-          </span>
-        ) : null}
       </span>
+      {left ? (
+        <span
+          className={cn(
+            "rounded-full border py-px text-center text-3xs tabular-nums",
+            left.hot
+              ? "border-warning/60 text-warning-foreground"
+              : "border-border text-muted-foreground",
+          )}
+        >
+          {left.label}
+        </span>
+      ) : (
+        <span />
+      )}
     </div>
   );
 }
@@ -480,13 +507,12 @@ function MovingRow({ thread, now }: { thread: EnvironmentThreadShell; now: Date 
     <Link
       to="/$environmentId/$threadId"
       params={params}
-      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
+      className="grid grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
     >
-      <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-info" />
-      <span className="min-w-0 truncate">{thread.title}</span>
-      {project ? <span className="truncate text-xs text-muted-foreground">{project}</span> : null}
-      <span className="flex-1" />
-      <span className="text-xs text-muted-foreground">
+      <span className="size-1.5 animate-pulse justify-self-center rounded-full bg-info" />
+      <span className="col-span-2 truncate">{thread.title}</span>
+      <span className="truncate text-right text-xs text-muted-foreground">{project}</span>
+      <span className="text-right text-xs tabular-nums text-muted-foreground">
         {ago(resolveWorkingStartedAt(thread), now)}
       </span>
     </Link>
@@ -596,31 +622,32 @@ function ReviewList() {
                   search: { ...readPullRequestListPreferences(), selectedUrl: entry.url },
                 })
               }
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
+              className="grid w-full grid-cols-(--home-list-row) items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-foreground/5 [&+&]:border-t [&+&]:border-border/60"
             >
-              <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="font-mono text-xs text-muted-foreground">
+              <Icon className="size-3.5 text-muted-foreground" />
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 {entry.provider === "gitlab" ? "!" : "#"}
                 {entry.number}
               </span>
-              <span className="min-w-0 truncate">{entry.title}</span>
-              <span className="truncate text-xs text-muted-foreground">{entry.projectTitle}</span>
-              <span className="flex-1" />
-              {entry.isDraft ? (
-                <span className="rounded-full border border-border px-1.5 text-2xs text-muted-foreground">
-                  <T>draft</T>
-                </span>
-              ) : null}
-              {entry.viewerReviewRequested ? (
-                <span className="rounded-full border border-info/50 px-1.5 text-2xs text-info-foreground">
-                  <T>your review</T>
-                </span>
-              ) : null}
-              {checks ? (
-                <span className={cn("inline-flex", checks.toneClassName)}>
-                  <checks.Icon aria-label={checks.label} className="size-3.5" />
-                </span>
-              ) : null}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="min-w-0 truncate">{entry.title}</span>
+                {entry.isDraft ? (
+                  <span className="shrink-0 rounded-full border border-border px-1.5 text-2xs text-muted-foreground">
+                    <T>draft</T>
+                  </span>
+                ) : null}
+                {entry.viewerReviewRequested ? (
+                  <span className="shrink-0 rounded-full border border-info/50 px-1.5 text-2xs text-info-foreground">
+                    <T>your review</T>
+                  </span>
+                ) : null}
+              </span>
+              <span className="truncate text-right text-xs text-muted-foreground">
+                {entry.projectTitle}
+              </span>
+              <span className={cn("flex justify-end", checks?.toneClassName)}>
+                {checks ? <checks.Icon aria-label={checks.label} className="size-3.5" /> : null}
+              </span>
             </button>
           );
         })}
